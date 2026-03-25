@@ -1,0 +1,1286 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Architecte Ecclesial — Éditeur Modulaire avec Supabase</title>
+
+  <!-- Three.js via CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  
+  <!-- Supabase Client -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <style>
+    /* ============================================================
+       CSS VARIABLES & RESET
+       ============================================================ */
+    :root {
+      --bg:          #EDEAE4;
+      --panel-bg:    #F5F2EC;
+      --panel-border:#C8C2B4;
+      --accent:      #2C2C2C;
+      --accent-light:#5A5A5A;
+      --hover-color: #7B3FBE;
+      --select-color:#1A6EBD;
+      --btn-bg:      #2C2C2C;
+      --btn-fg:      #F5F2EC;
+      --btn-hover:   #4A4A4A;
+      --btn-success: #2E7D32;
+      --btn-success-hover: #1B5E20;
+      --slider-track:#C8C2B4;
+      --slider-thumb:#2C2C2C;
+      --font-title:  'Cormorant Garamond', 'Georgia', serif;
+      --font-ui:     'DM Mono', 'Courier New', monospace;
+      --font-body:   'Jost', 'Segoe UI', sans-serif;
+      --panel-w:     300px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--font-body);
+      background: var(--bg);
+      color: var(--accent);
+      overflow: hidden;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ============================================================
+       TOPBAR
+       ============================================================ */
+    #topbar {
+      height: 52px;
+      background: var(--accent);
+      color: var(--btn-fg);
+      display: flex;
+      align-items: center;
+      padding: 0 20px;
+      gap: 16px;
+      z-index: 100;
+      flex-shrink: 0;
+      border-bottom: 1px solid #444;
+    }
+
+    #topbar h1 {
+      font-family: var(--font-title);
+      font-size: 20px;
+      font-weight: 400;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      flex: 1;
+    }
+
+    #topbar h1 span {
+      font-size: 11px;
+      font-family: var(--font-ui);
+      opacity: 0.5;
+      display: block;
+      letter-spacing: 0.12em;
+      margin-top: 1px;
+    }
+
+    .top-btn {
+      background: transparent;
+      border: 1px solid rgba(255,255,255,0.25);
+      color: #fff;
+      font-family: var(--font-ui);
+      font-size: 11px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      padding: 6px 14px;
+      cursor: pointer;
+      transition: background 0.2s, border-color 0.2s;
+    }
+    .top-btn:hover { background: rgba(255,255,255,0.12); border-color: rgba(255,255,255,0.5); }
+    .top-btn.danger { border-color: #c0392b; color: #e87070; }
+    .top-btn.danger:hover { background: rgba(192,57,43,0.2); }
+    .top-btn.success { border-color: #2E7D32; color: #81C784; }
+    .top-btn.success:hover { background: rgba(46,125,50,0.2); }
+    .top-btn.active { background: var(--select-color); border-color: var(--select-color); color: white; }
+
+    /* ============================================================
+       MAIN LAYOUT
+       ============================================================ */
+    #workspace {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    /* ============================================================
+       LEFT PANEL — MODULE LIBRARY (avec mode éditeur)
+       ============================================================ */
+    #panel-left {
+      width: var(--panel-w);
+      background: var(--panel-bg);
+      border-right: 1px solid var(--panel-border);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      flex-shrink: 0;
+      transition: transform 0.3s ease;
+    }
+
+    .panel-section {
+      padding: 16px;
+      border-bottom: 1px solid var(--panel-border);
+    }
+
+    .panel-section-title {
+      font-family: var(--font-ui);
+      font-size: 9px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--accent-light);
+      margin-bottom: 12px;
+    }
+
+    /* Module cards - style spécial pour mode éditeur */
+    .module-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .editor-module-grid {
+      display: none;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .editor-module-grid.active {
+      display: grid;
+    }
+
+    .module-card {
+      background: white;
+      border: 1px solid var(--panel-border);
+      padding: 12px 8px;
+      cursor: pointer;
+      text-align: center;
+      transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+      user-select: none;
+    }
+    .module-card:hover {
+      border-color: var(--accent);
+      box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+      transform: translateY(-1px);
+    }
+    .module-card:active { transform: translateY(0); }
+
+    .module-icon {
+      width: 48px;
+      height: 48px;
+      margin: 0 auto 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .module-icon svg { width: 100%; height: 100%; }
+
+    .module-label {
+      font-family: var(--font-ui);
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent-light);
+    }
+    .module-sublabel {
+      font-size: 9px;
+      color: #aaa;
+      margin-top: 2px;
+      font-family: var(--font-ui);
+    }
+
+    /* Mode éditeur message */
+    .editor-mode-message {
+      background: var(--select-color);
+      color: white;
+      padding: 8px 12px;
+      text-align: center;
+      font-family: var(--font-ui);
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      margin: 8px;
+      border-radius: 4px;
+    }
+
+    /* Object list */
+    #object-list { list-style: none; }
+    #object-list li {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 10px;
+      font-size: 12px;
+      font-family: var(--font-ui);
+      cursor: pointer;
+      border-radius: 2px;
+      transition: background 0.12s;
+      border: 1px solid transparent;
+    }
+    #object-list li:hover { background: rgba(0,0,0,0.04); }
+    #object-list li.selected {
+      background: rgba(26,110,189,0.08);
+      border-color: var(--select-color);
+      color: var(--select-color);
+    }
+    #object-list li .obj-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--accent-light);
+      flex-shrink: 0;
+    }
+    #object-list li.selected .obj-dot { background: var(--select-color); }
+    #object-list li .obj-delete {
+      margin-left: auto;
+      font-size: 14px;
+      color: #bbb;
+      cursor: pointer;
+      line-height: 1;
+    }
+    #object-list li .obj-delete:hover { color: #c0392b; }
+
+    /* ============================================================
+       CANVAS
+       ============================================================ */
+    #canvas-container {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+      cursor: default;
+    }
+
+    #three-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    #canvas-hint {
+      position: absolute;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(44,44,44,0.75);
+      color: rgba(255,255,255,0.85);
+      font-family: var(--font-ui);
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      padding: 6px 16px;
+      pointer-events: none;
+      text-transform: uppercase;
+    }
+
+    /* ============================================================
+       RIGHT PANEL — PROPERTIES
+       ============================================================ */
+    #panel-right {
+      width: var(--panel-w);
+      background: var(--panel-bg);
+      border-left: 1px solid var(--panel-border);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+
+    #no-selection {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      opacity: 0.4;
+      padding: 20px;
+      text-align: center;
+    }
+    #no-selection svg { opacity: 0.4; }
+    #no-selection p {
+      font-family: var(--font-ui);
+      font-size: 11px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      line-height: 1.6;
+    }
+
+    #properties-panel { display: none; flex-direction: column; }
+
+    .prop-group {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--panel-border);
+    }
+    .prop-group-title {
+      font-family: var(--font-ui);
+      font-size: 9px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--accent-light);
+      margin-bottom: 10px;
+    }
+
+    .slider-row {
+      display: grid;
+      grid-template-columns: 32px 1fr 44px;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .slider-row:last-child { margin-bottom: 0; }
+
+    .slider-axis {
+      font-family: var(--font-ui);
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      color: var(--accent-light);
+      text-transform: uppercase;
+    }
+
+    input[type=range] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 3px;
+      background: var(--slider-track);
+      outline: none;
+      cursor: pointer;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px; height: 14px;
+      background: var(--slider-thumb);
+      border-radius: 50%;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    .slider-val {
+      font-family: var(--font-ui);
+      font-size: 11px;
+      color: var(--accent);
+      text-align: right;
+    }
+
+    .pos-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 6px;
+    }
+    .pos-field { display: flex; flex-direction: column; gap: 4px; }
+    .pos-label {
+      font-family: var(--font-ui);
+      font-size: 9px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent-light);
+    }
+    .pos-input {
+      background: white;
+      border: 1px solid var(--panel-border);
+      padding: 5px 8px;
+      font-family: var(--font-ui);
+      font-size: 11px;
+      color: var(--accent);
+      width: 100%;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    .pos-input:focus { border-color: var(--select-color); }
+
+    .prop-input {
+      width: 100%;
+      background: white;
+      border: 1px solid var(--panel-border);
+      padding: 7px 10px;
+      font-family: var(--font-body);
+      font-size: 12px;
+      color: var(--accent);
+      outline: none;
+      transition: border-color 0.15s;
+      margin-bottom: 10px;
+    }
+
+    textarea.prop-input {
+      resize: vertical;
+      min-height: 70px;
+      line-height: 1.5;
+    }
+
+    .type-badge {
+      display: inline-block;
+      font-family: var(--font-ui);
+      font-size: 9px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      padding: 3px 8px;
+      background: var(--accent);
+      color: var(--btn-fg);
+      margin-bottom: 10px;
+    }
+
+    .color-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    input[type=color] {
+      -webkit-appearance: none;
+      width: 32px; height: 32px;
+      border: 1px solid var(--panel-border);
+      padding: 2px;
+      cursor: pointer;
+      background: white;
+    }
+
+    #export-btn, #save-edifice-btn {
+      display: block;
+      width: calc(100% - 32px);
+      margin: 16px;
+      background: var(--btn-bg);
+      color: var(--btn-fg);
+      border: none;
+      padding: 11px;
+      font-family: var(--font-ui);
+      font-size: 11px;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    #save-edifice-btn {
+      background: var(--btn-success);
+    }
+    #save-edifice-btn:hover { background: var(--btn-success-hover); }
+    #export-btn:hover { background: var(--btn-hover); }
+
+    /* ============================================================
+       GALLERY VIEW
+       ============================================================ */
+    #gallery-view {
+      position: fixed;
+      top: 52px;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: var(--bg);
+      z-index: 200;
+      overflow-y: auto;
+      padding: 40px;
+      transition: opacity 0.3s ease;
+    }
+
+    #gallery-view.hidden {
+      display: none;
+    }
+
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 24px;
+      max-width: 1400px;
+      margin: 0 auto;
+    }
+
+    .gallery-card {
+      background: white;
+      border: 1px solid var(--panel-border);
+      border-radius: 8px;
+      overflow: hidden;
+      cursor: pointer;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+
+    .gallery-card:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.12);
+    }
+
+    .gallery-card-image {
+      height: 200px;
+      background: var(--panel-bg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 48px;
+      border-bottom: 1px solid var(--panel-border);
+    }
+
+    .gallery-card-content {
+      padding: 20px;
+    }
+
+    .gallery-card-title {
+      font-family: var(--font-title);
+      font-size: 18px;
+      font-weight: 600;
+      margin-bottom: 8px;
+      color: var(--accent);
+    }
+
+    .gallery-card-location {
+      font-family: var(--font-ui);
+      font-size: 11px;
+      color: var(--accent-light);
+      margin-bottom: 12px;
+      letter-spacing: 0.05em;
+    }
+
+    .gallery-card-description {
+      font-size: 13px;
+      line-height: 1.5;
+      color: #555;
+    }
+
+    .loading-spinner {
+      text-align: center;
+      padding: 40px;
+      font-family: var(--font-ui);
+      color: var(--accent-light);
+    }
+
+    /* ============================================================
+       POPUP BIBLIOGRAPHIE
+       ============================================================ */
+    .popup-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(0,0,0,0.5);
+      z-index: 1000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      backdrop-filter: blur(4px);
+    }
+
+    .popup-overlay.hidden {
+      display: none;
+    }
+
+    .popup-content {
+      background: white;
+      max-width: 500px;
+      width: 90%;
+      max-height: 80vh;
+      border-radius: 12px;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.2);
+      overflow: hidden;
+    }
+
+    .popup-header {
+      padding: 20px 24px;
+      background: var(--accent);
+      color: white;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .popup-header h3 {
+      font-family: var(--font-title);
+      font-size: 18px;
+      font-weight: 400;
+    }
+
+    .popup-close {
+      background: none;
+      border: none;
+      color: white;
+      font-size: 24px;
+      cursor: pointer;
+      padding: 0;
+      width: 32px;
+      height: 32px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 4px;
+      transition: background 0.2s;
+    }
+
+    .popup-close:hover {
+      background: rgba(255,255,255,0.2);
+    }
+
+    .popup-body {
+      padding: 24px;
+      overflow-y: auto;
+    }
+
+    .bibliography-item {
+      padding: 12px 0;
+      border-bottom: 1px solid var(--panel-border);
+    }
+
+    .bibliography-item:last-child {
+      border-bottom: none;
+    }
+
+    .bibliography-title {
+      font-family: var(--font-title);
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 6px;
+      color: var(--accent);
+    }
+
+    .bibliography-author {
+      font-family: var(--font-ui);
+      font-size: 11px;
+      color: var(--accent-light);
+      margin-bottom: 4px;
+    }
+
+    .bibliography-reference {
+      font-size: 12px;
+      color: #666;
+      line-height: 1.4;
+    }
+  </style>
+
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;600&family=DM+Mono:wght@400;500&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
+</head>
+<body>
+
+<header id="topbar">
+  <h1>Architecte Ecclesial
+    <span>Humanités Numériques · Éditeur Modulaire v0.3</span>
+  </h1>
+  <button class="top-btn" id="btn-editor-mode">✎ Mode Éditeur</button>
+  <button class="top-btn" id="btn-reset-cam">↺ Caméra</button>
+  <button class="top-btn" id="btn-back-gallery">🏛️ Galerie</button>
+  <button class="top-btn danger" id="btn-clear-all">✕ Vider</button>
+</header>
+
+<div id="workspace">
+  <aside id="panel-left">
+    <!-- Mode Éditeur - Menu d'ajout de formes -->
+    <div class="panel-section" id="editor-module-section" style="display: none;">
+      <div class="panel-section-title">➕ Ajouter des modules</div>
+      <div class="editor-module-grid" id="editor-module-grid">
+        <div class="module-card" data-type="nef">
+          <div class="module-icon"><svg viewBox="0 0 48 48" fill="none"><rect x="8" y="18" width="32" height="22" stroke="#2C2C2C" stroke-width="1.5"/><path d="M8 18L24 8L40 18" stroke="#2C2C2C" stroke-width="1.5"/></svg></div>
+          <div class="module-label">Nef</div>
+          <div class="module-sublabel">Cube</div>
+        </div>
+        <div class="module-card" data-type="colonne">
+          <div class="module-icon"><svg viewBox="0 0 48 48" fill="none"><ellipse cx="24" cy="12" rx="10" ry="4" stroke="#2C2C2C"/><rect x="14" y="12" width="20" height="26" stroke="#2C2C2C"/></svg></div>
+          <div class="module-label">Colonne</div>
+          <div class="module-sublabel">Cylindre</div>
+        </div>
+        <div class="module-card" data-type="clocher">
+          <div class="module-icon"><svg viewBox="0 0 48 48" fill="none"><path d="M24 6L42 40H6L24 6Z" stroke="#2C2C2C"/></svg></div>
+          <div class="module-label">Clocher</div>
+          <div class="module-sublabel">Pyramide</div>
+        </div>
+        <div class="module-card" data-type="absyde">
+          <div class="module-icon"><svg viewBox="0 0 48 48" fill="none"><path d="M10 38 A14 14 0 0 1 38 38" stroke="#2C2C2C"/></svg></div>
+          <div class="module-label">Abside</div>
+          <div class="module-sublabel">Demi-sphère</div>
+        </div>
+        <div class="module-card" data-type="arc">
+          <div class="module-icon"><svg viewBox="0 0 48 48" fill="none"><path d="M10 38 A14 14 0 0 1 38 38" stroke="#2C2C2C" stroke-width="2.5"/></svg></div>
+          <div class="module-label">Arc</div>
+          <div class="module-sublabel">Portail</div>
+        </div>
+        <div class="module-card" data-type="transept">
+          <div class="module-icon"><svg viewBox="0 0 48 48" fill="none"><rect x="4" y="20" width="40" height="16" stroke="#2C2C2C"/><rect x="18" y="10" width="12" height="30" stroke="#2C2C2C"/></svg></div>
+          <div class="module-label">Transept</div>
+          <div class="module-sublabel">Croisillon</div>
+        </div>
+      </div>
+      <div class="editor-mode-message">Mode Édition actif - Cliquez sur un module pour l'ajouter</div>
+    </div>
+
+    <!-- Bibliothèque standard (visible en mode visualisation) -->
+    <div class="panel-section" id="standard-module-section">
+      <div class="panel-section-title">Bibliothèque de Modules</div>
+      <div class="module-grid" id="standard-module-grid">
+        <div class="module-card" data-type="nef">
+          <div class="module-icon"><svg viewBox="0 0 48 48" fill="none"><rect x="8" y="18" width="32" height="22" stroke="#2C2C2C"/><path d="M8 18L24 8L40 18" stroke="#2C2C2C"/></svg></div>
+          <div class="module-label">Nef</div>
+        </div>
+        <div class="module-card" data-type="colonne">
+          <div class="module-icon"><svg viewBox="0 0 48 48" fill="none"><ellipse cx="24" cy="12" rx="10" ry="4" stroke="#2C2C2C"/><rect x="14" y="12" width="20" height="26" stroke="#2C2C2C"/></svg></div>
+          <div class="module-label">Colonne</div>
+        </div>
+        <div class="module-card" data-type="clocher">
+          <div class="module-icon"><svg viewBox="0 0 48 48" fill="none"><path d="M24 6L42 40H6L24 6Z" stroke="#2C2C2C"/></svg></div>
+          <div class="module-label">Clocher</div>
+        </div>
+        <div class="module-card" data-type="absyde">
+          <div class="module-icon"><svg viewBox="0 0 48 48" fill="none"><path d="M10 38 A14 14 0 0 1 38 38" stroke="#2C2C2C"/></svg></div>
+          <div class="module-label">Abside</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel-section" style="flex:1;">
+      <div class="panel-section-title">Éléments de la Scène (<span id="obj-count">0</span>)</div>
+      <ul id="object-list"></ul>
+    </div>
+  </aside>
+
+  <div id="canvas-container">
+    <canvas id="three-canvas"></canvas>
+    <div id="canvas-hint">Clic gauche : sélectionner · Clic droit + drag : orbite · Molette : zoom</div>
+  </div>
+
+  <aside id="panel-right">
+    <div id="no-selection"><svg width="48" height="48" viewBox="0 0 48 48"><rect x="8" y="8" width="32" height="32" stroke="#2C2C2C" stroke-dasharray="4 3"/></svg><p>Sélectionnez un élément<br>pour éditer ses propriétés</p></div>
+    <div id="properties-panel">
+      <div class="prop-group"><span id="prop-type-badge" class="type-badge">—</span><div class="color-row"><input type="color" id="prop-color"/><span class="color-label">Couleur</span></div></div>
+      <div class="prop-group"><div class="prop-group-title">Ancrage Sémantique</div><input type="text" class="prop-input" id="prop-name" placeholder="Nom"/><textarea class="prop-input" id="prop-source" placeholder="Source"></textarea></div>
+      <div class="prop-group"><div class="prop-group-title">Dimensions</div><div class="slider-row"><span class="slider-axis">H</span><input type="range" id="sl-height" min="0.2" max="8" step="0.05"/><span id="val-height">1.00</span></div><div class="slider-row"><span class="slider-axis">L</span><input type="range" id="sl-width" min="0.2" max="8" step="0.05"/><span id="val-width">1.00</span></div><div class="slider-row"><span class="slider-axis">P</span><input type="range" id="sl-depth" min="0.2" max="8" step="0.05"/><span id="val-depth">1.00</span></div></div>
+      <div class="prop-group"><div class="prop-group-title">Position</div><div class="pos-grid"><div class="pos-field"><span class="pos-label">X</span><input type="number" class="pos-input" id="pos-x" step="0.1"/></div><div class="pos-field"><span class="pos-label">Y</span><input type="number" class="pos-input" id="pos-y" step="0.1"/></div><div class="pos-field"><span class="pos-label">Z</span><input type="number" class="pos-input" id="pos-z" step="0.1"/></div></div></div>
+      <button id="save-edifice-btn">💾 Sauvegarder l'édifice actuel</button>
+      <button id="export-btn">⬇ Exporter JSON</button>
+    </div>
+  </aside>
+</div>
+
+<div id="gallery-view">
+  <div class="gallery-grid" id="gallery-grid"></div>
+</div>
+
+<div id="bibliography-popup" class="popup-overlay hidden">
+  <div class="popup-content">
+    <div class="popup-header"><h3>📚 Sources bibliographiques</h3><button class="popup-close" id="close-popup">×</button></div>
+    <div class="popup-body" id="popup-body"></div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// SUPABASE CONFIGURATION
+// ============================================================
+// ⚠️ REMPLACEZ CES VALEURS PAR VOS IDENTIFIANTS SUPABASE
+const SUPABASE_URL = 'https://uuimbvvdyoqtcvdzwgxe.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_FLlKewOvglyK0ugCHOJV_g_iXS5wd9N';
+
+const supabase = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+// ============================================================
+// ÉTAT DE L'APPLICATION
+// ============================================================
+let currentEdificeId = null;
+let editorModeActive = false;
+let objects = [];
+let selectedObj = null;
+let hoveredObj = null;
+let idCounter = 0;
+
+// ============================================================
+// THREE.JS SETUP
+// ============================================================
+const canvas = document.getElementById('three-canvas');
+const container = document.getElementById('canvas-container');
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.shadowMap.enabled = true;
+renderer.setClearColor(0xEDEAE4, 1);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0xEDEAE4, 30, 60);
+
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 200);
+camera.position.set(8, 8, 12);
+
+// Lights
+const ambientLight = new THREE.AmbientLight(0xffffff, 0.55);
+scene.add(ambientLight);
+const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
+dirLight.position.set(10, 20, 10);
+dirLight.castShadow = true;
+scene.add(dirLight);
+
+// Ground
+const groundGeo = new THREE.PlaneGeometry(40, 40);
+const groundMat = new THREE.MeshStandardMaterial({ color: 0xF0EDE6, roughness: 1 });
+const ground = new THREE.Mesh(groundGeo, groundMat);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+const grid = new THREE.GridHelper(40, 40, 0xC8C2B4, 0xDAD6CE);
+grid.position.y = 0.001;
+scene.add(grid);
+
+// Materials
+const MAT_DEFAULT = new THREE.MeshStandardMaterial({ color: 0xFFFFFF, roughness: 0.6 });
+const EDGE_MAT = new THREE.LineBasicMaterial({ color: 0x2C2C2C });
+
+// Geometry factory
+function buildGeometry(type, sx, sy, sz) {
+  switch (type) {
+    case 'nef': return new THREE.BoxGeometry(sx, sy, sz);
+    case 'colonne': return new THREE.CylinderGeometry(sx * 0.3, sx * 0.3, sy, 16);
+    case 'clocher': return new THREE.ConeGeometry(sx * 0.5, sy, 4);
+    case 'absyde': return new THREE.SphereGeometry(sx * 0.5, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+    case 'arc': return new THREE.TorusGeometry(sx * 0.4, sx * 0.07, 8, 20, Math.PI);
+    case 'transept': return new THREE.BoxGeometry(sx * 2.5, sy * 0.6, sz * 0.5);
+    default: return new THREE.BoxGeometry(sx, sy, sz);
+  }
+}
+
+// Create mesh
+function createMeshFromData(data) {
+  const geo = buildGeometry(data.type, data.sx, data.sy, data.sz);
+  const mesh = new THREE.Mesh(geo, MAT_DEFAULT.clone());
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.position.set(data.px, data.py, data.pz);
+  mesh.userData = { id: data.id, type: data.type, name: data.name, source: data.source, color: data.color };
+  
+  const edgeGeo = new THREE.EdgesGeometry(geo);
+  const edgeMesh = new THREE.LineSegments(edgeGeo, EDGE_MAT.clone());
+  mesh.add(edgeMesh);
+  
+  scene.add(mesh);
+  return { mesh, edgeMesh };
+}
+
+// Create new object in editor mode
+function createObject(type) {
+  idCounter++;
+  const id = `obj_${idCounter}`;
+  const sx = 1.5, sy = 1.5, sz = 1.5;
+  
+  const obj = {
+    id: id,
+    type: type,
+    name: '',
+    source: '',
+    color: '#ffffff',
+    sx: sx, sy: sy, sz: sz,
+    px: (Math.random() - 0.5) * 4,
+    py: sy / 2,
+    pz: (Math.random() - 0.5) * 4
+  };
+  
+  const { mesh, edgeMesh } = createMeshFromData(obj);
+  obj.mesh = mesh;
+  obj.edgeMesh = edgeMesh;
+  objects.push(obj);
+  
+  selectObject(obj);
+  updateObjectList();
+  return obj;
+}
+
+// Rebuild geometry
+function rebuildGeometry(obj) {
+  const { type, sx, sy, sz, mesh, edgeMesh } = obj;
+  const newGeo = buildGeometry(type, sx, sy, sz);
+  mesh.geometry.dispose();
+  mesh.geometry = newGeo;
+  mesh.position.y = sy / 2;
+  obj.py = sy / 2;
+  
+  const newEdgeGeo = new THREE.EdgesGeometry(newGeo);
+  edgeMesh.geometry.dispose();
+  edgeMesh.geometry = newEdgeGeo;
+  updatePosFields();
+}
+
+// Apply material
+function applyMaterial(obj, state) {
+  if (!obj || !obj.mesh) return;
+  const hex = parseInt(obj.color?.replace('#',''), 16) || 0xFFFFFF;
+  if (state === 'hover' && obj !== selectedObj) {
+    obj.mesh.material.color.setHex(0x7B3FBE);
+    obj.edgeMesh.material.color.setHex(0x7B3FBE);
+  } else if (state === 'selected') {
+    obj.mesh.material.color.setHex(hex);
+    obj.edgeMesh.material.color.setHex(0x1A6EBD);
+  } else {
+    obj.mesh.material.color.setHex(hex);
+    obj.edgeMesh.material.color.setHex(0x2C2C2C);
+  }
+}
+
+// ============================================================
+// MODE ÉDITEUR - BOUTON
+// ============================================================
+function toggleEditorMode() {
+  editorModeActive = !editorModeActive;
+  const editorBtn = document.getElementById('btn-editor-mode');
+  const editorSection = document.getElementById('editor-module-section');
+  const standardSection = document.getElementById('standard-module-section');
+  
+  if (editorModeActive) {
+    editorBtn.classList.add('active');
+    editorBtn.textContent = '👁️ Mode Visualisation';
+    editorSection.style.display = 'block';
+    standardSection.style.display = 'none';
+    // Ajouter un message dans le hint
+    document.getElementById('canvas-hint').textContent = '✎ Mode Éditeur actif · Cliquez sur un module pour l\'ajouter · Clic gauche pour sélectionner';
+  } else {
+    editorBtn.classList.remove('active');
+    editorBtn.textContent = '✎ Mode Éditeur';
+    editorSection.style.display = 'none';
+    standardSection.style.display = 'block';
+    document.getElementById('canvas-hint').textContent = 'Clic gauche : sélectionner · Clic droit + drag : orbite · Molette : zoom';
+  }
+}
+
+// ============================================================
+// SAUVEGARDE DE L'ÉDIFICE
+// ============================================================
+async function saveCurrentEdifice() {
+  if (objects.length === 0) {
+    alert('Aucun objet à sauvegarder. Ajoutez des modules d\'abord.');
+    return;
+  }
+  
+  // Demander le nom de l'édifice
+  const edificeName = prompt('Nom de l\'édifice:', `Édifice du ${new Date().toLocaleDateString()}`);
+  if (!edificeName) return;
+  
+  const edificeLocation = prompt('Localisation (ville, région):', 'Lieu inconnu');
+  const edificeDescription = prompt('Description (optionnelle):', '');
+  
+  try {
+    // 1. Créer l'édifice
+    const { data: edificeData, error: edificeError } = await supabase
+      .from('edifices')
+      .insert({
+        nom: edificeName,
+        localisation: edificeLocation,
+        description: edificeDescription,
+        created_at: new Date().toISOString()
+      })
+      .select()
+      .single();
+    
+    if (edificeError) throw edificeError;
+    
+    const newEdificeId = edificeData.id;
+    
+    // 2. Préparer les modules
+    const modulesToInsert = objects.map((obj, index) => ({
+      edifice_id: newEdificeId,
+      type: obj.type,
+      nom: obj.name || `${obj.type}_${index + 1}`,
+      source: obj.source || '',
+      couleur: obj.color,
+      hauteur: obj.sy,
+      largeur: obj.sx,
+      profondeur: obj.sz,
+      pos_x: obj.mesh.position.x,
+      pos_y: obj.mesh.position.y,
+      pos_z: obj.mesh.position.z,
+      ordre: index
+    }));
+    
+    // 3. Insérer les modules
+    const { error: modulesError } = await supabase
+      .from('modules_3d')
+      .insert(modulesToInsert);
+    
+    if (modulesError) throw modulesError;
+    
+    alert(`✅ Édifice "${edificeName}" sauvegardé avec succès !\n${objects.length} modules enregistrés.`);
+    
+    // Optionnel: retour à la galerie
+    document.getElementById('btn-back-gallery').click();
+    
+  } catch (error) {
+    console.error('Erreur lors de la sauvegarde:', error);
+    alert(`❌ Erreur lors de la sauvegarde: ${error.message}`);
+  }
+}
+
+// ============================================================
+// GALLERY ET CHARGEMENT
+// ============================================================
+async function loadEdifices() {
+  const gridContainer = document.getElementById('gallery-grid');
+  gridContainer.innerHTML = '<div class="loading-spinner">Chargement des édifices...</div>';
+  
+  const { data, error } = await supabase
+    .from('edifices')
+    .select('*')
+    .order('created_at', { ascending: false });
+  
+  if (error) {
+    console.error('Erreur chargement édifices:', error);
+    gridContainer.innerHTML = '<div class="loading-spinner">Erreur de chargement</div>';
+    return;
+  }
+  
+  if (data.length === 0) {
+    gridContainer.innerHTML = '<div class="loading-spinner">Aucun édifice trouvé. Utilisez le Mode Éditeur pour en créer un !</div>';
+    return;
+  }
+  
+  gridContainer.innerHTML = '';
+  data.forEach(edifice => {
+    const card = document.createElement('div');
+    card.className = 'gallery-card';
+    card.innerHTML = `
+      <div class="gallery-card-image">🏛️</div>
+      <div class="gallery-card-content">
+        <div class="gallery-card-title">${escapeHtml(edifice.nom)}</div>
+        <div class="gallery-card-location">${escapeHtml(edifice.localisation || 'Lieu inconnu')}</div>
+        <div class="gallery-card-description">${escapeHtml(edifice.description || '')}</div>
+      </div>
+    `;
+    card.addEventListener('click', () => loadEdificeModules(edifice.id));
+    gridContainer.appendChild(card);
+  });
+}
+
+async function loadEdificeModules(edificeId) {
+  currentEdificeId = edificeId;
+  
+  // Désactiver le mode éditeur si actif
+  if (editorModeActive) toggleEditorMode();
+  
+  const galleryView = document.getElementById('gallery-view');
+  galleryView.classList.add('hidden');
+  
+  // Nettoyer la scène
+  objects.forEach(obj => {
+    scene.remove(obj.mesh);
+    if (obj.mesh.geometry) obj.mesh.geometry.dispose();
+    if (obj.mesh.material) obj.mesh.material.dispose();
+    if (obj.edgeMesh.geometry) obj.edgeMesh.geometry.dispose();
+    if (obj.edgeMesh.material) obj.edgeMesh.material.dispose();
+  });
+  objects = [];
+  selectedObj = null;
+  updateObjectList();
+  
+  // Charger les modules
+  const { data, error } = await supabase
+    .from('modules_3d')
+    .select('*')
+    .eq('edifice_id', edificeId)
+    .order('ordre');
+  
+  if (error) {
+    console.error('Erreur chargement modules:', error);
+    return;
+  }
+  
+  data.forEach(moduleData => {
+    const obj = {
+      id: moduleData.id,
+      type: moduleData.type,
+      name: moduleData.nom || '',
+      source: moduleData.source || '',
+      color: moduleData.couleur || '#ffffff',
+      sx: moduleData.largeur || 1,
+      sy: moduleData.hauteur || 1,
+      sz: moduleData.profondeur || 1,
+      px: moduleData.pos_x || 0,
+      py: moduleData.pos_y || 0,
+      pz: moduleData.pos_z || 0,
+    };
+    
+    const { mesh, edgeMesh } = createMeshFromData(obj);
+    obj.mesh = mesh;
+    obj.edgeMesh = edgeMesh;
+    objects.push(obj);
+  });
+  
+  updateObjectList();
+  document.getElementById('btn-reset-cam').click();
+  console.log(`${objects.length} modules chargés`);
+}
+
+// ============================================================
+// INTERACTIONS
+// ============================================================
+function selectObject(obj) {
+  if (selectedObj && selectedObj !== obj) {
+    applyMaterial(selectedObj, 'default');
+  }
+  selectedObj = obj;
+  if (obj) {
+    applyMaterial(obj, 'selected');
+    showProperties(obj);
+  } else {
+    document.getElementById('no-selection').style.display = 'flex';
+    document.getElementById('properties-panel').style.display = 'none';
+  }
+  updateObjectList();
+}
+
+function showProperties(obj) {
+  document.getElementById('no-selection').style.display = 'none';
+  document.getElementById('properties-panel').style.display = 'flex';
+  
+  document.getElementById('prop-type-badge').textContent = obj.type.toUpperCase();
+  document.getElementById('prop-color').value = obj.color;
+  document.getElementById('prop-name').value = obj.name;
+  document.getElementById('prop-source').value = obj.source;
+  document.getElementById('sl-height').value = obj.sy;
+  document.getElementById('sl-width').value = obj.sx;
+  document.getElementById('sl-depth').value = obj.sz;
+  document.getElementById('val-height').textContent = obj.sy.toFixed(2);
+  document.getElementById('val-width').textContent = obj.sx.toFixed(2);
+  document.getElementById('val-depth').textContent = obj.sz.toFixed(2);
+  updatePosFields();
+}
+
+function updatePosFields() {
+  if (!selectedObj) return;
+  document.getElementById('pos-x').value = selectedObj.mesh.position.x.toFixed(2);
+  document.getElementById('pos-y').value = selectedObj.mesh.position.y.toFixed(2);
+  document.getElementById('pos-z').value = selectedObj.mesh.position.z.toFixed(2);
+}
+
+function updateObjectList() {
+  const list = document.getElementById('object-list');
+  document.getElementById('obj-count').textContent = objects.length;
+  list.innerHTML = '';
+  objects.forEach(obj => {
+    const li = document.createElement('li');
+    if (obj === selectedObj) li.classList.add('selected');
+    const dot = document.createElement('span');
+    dot.className = 'obj-dot';
+    const label = document.createElement('span');
+    label.textContent = obj.name || `[${obj.type}]`;
+    label.style.flex = '1';
+    const del = document.createElement('span');
+    del.className = 'obj-delete';
+    del.textContent = '×';
+    del.addEventListener('click', ev => {
+      ev.stopPropagation();
+      deleteObject(obj);
+    });
+    li.appendChild(dot);
+    li.appendChild(label);
+    li.appendChild(del);
+    li.addEventListener('click', () => selectObject(obj));
+    list.appendChild(li);
+  });
+}
+
+function deleteObject(obj) {
+  scene.remove(obj.mesh);
+  obj.mesh.geometry.dispose();
+  obj.mesh.material.dispose();
+  obj.edgeMesh.geometry.dispose();
+  obj.edgeMesh.material.dispose();
+  objects = objects.filter(o => o !== obj);
+  if (selectedObj === obj) selectObject(null);
+  if (hoveredObj === obj) hoveredObj = null;
+  updateObjectList();
+}
+
+// ============================================================
+// RAYCASTER
+// ============================================================
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+
+function getIntersects(event) {
+  const rect = container.getBoundingClientRect();
+  mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+  mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(mouse, camera);
+  return raycaster.intersectObjects(objects.map(o => o.mesh), false);
+}
+
+container.addEventListener('mousemove', e => {
+  const hits = getIntersects(e);
+  const newHovered = hits.length > 0 ? objects.find(o => o.mesh === hits[0].object) : null;
+  if (newHovered !== hoveredObj) {
+    if (hoveredObj && hoveredObj !== selectedObj) applyMaterial(hoveredObj, 'default');
+    hoveredObj = newHovered;
+    if (hoveredObj && hoveredObj !== selectedObj) applyMaterial(hoveredObj, 'hover');
+  }
+});
+
+container.addEventListener('click', e => {
+  const hits = getIntersects(e);
+  if (hits.length > 0) {
+    const obj = objects.find(o => o.mesh === hits[0].object);
+    if (obj) { selectObject(obj); return; }
+  }
+  selectObject(null);
+});
+
+// ============================================================
+// ORBIT CONTROLS
+// ============================================================
+let orbitState = { active: false, lastX: 0, lastY: 0, theta: Math.PI / 6, phi: Math.PI / 4, radius: 18, target: new THREE.Vector3(0, 0, 0) };
+let orbitDragged = false;
+
+function updateCameraFromOrbit() {
+  const { theta, phi, radius, target } = orbitState;
+  camera.position.set(target.x + radius * Math.sin(phi) * Math.sin(theta), target.y + radius * Math.cos(phi), target.z + radius * Math.sin(phi) * Math.cos(theta));
+  camera.lookAt(target);
+}
+updateCameraFromOrbit();
+
+container.addEventListener('contextmenu', e => e.preventDefault());
+container.addEventListener('mousedown', e => { if (e.button === 2 || e.button === 1) { orbitState.active = true; orbitState.lastX = e.clientX; orbitState.lastY = e.clientY; orbitDragged = false; } });
+window.addEventListener('mousemove', e => { if (!orbitState.active) return; const dx = e.clientX - orbitState.lastX; const dy = e.clientY - orbitState.lastY; if (Math.abs(dx) > 2 || Math.abs(dy) > 2) orbitDragged = true; orbitState.theta -= dx * 0.008; orbitState.phi = Math.max(0.15, Math.min(Math.PI / 2 - 0.05, orbitState.phi + dy * 0.008)); orbitState.lastX = e.clientX; orbitState.lastY = e.clientY; updateCameraFromOrbit(); });
+window.addEventListener('mouseup', () => { orbitState.active = false; });
+container.addEventListener('wheel', e => { e.preventDefault(); orbitState.radius = Math.max(3, Math.min(50, orbitState.radius + e.deltaY * 0.04)); updateCameraFromOrbit(); }, { passive: false });
+
+// ============================================================
+// BOUTONS
+// ============================================================
+document.getElementById('btn-editor-mode').addEventListener('click', toggleEditorMode);
+document.getElementById('btn-reset-cam').addEventListener('click', () => { orbitState.theta = Math.PI / 6; orbitState.phi = Math.PI / 4; orbitState.radius = 18; orbitState.target.set(0, 0, 0); updateCameraFromOrbit(); });
+document.getElementById('btn-back-gallery').addEventListener('click', () => { document.getElementById('gallery-view').classList.remove('hidden'); if (editorModeActive) toggleEditorMode(); });
+document.getElementById('btn-clear-all').addEventListener('click', () => { if (confirm('Supprimer tous les éléments ?')) [...objects].forEach(deleteObject); });
+document.getElementById('save-edifice-btn').addEventListener('click', saveCurrentEdifice);
+document.getElementById('export-btn').addEventListener('click', () => { const data = { version: '1.0', elements: objects.map(obj => ({ type: obj.type, nom: obj.name, dimensions: { hauteur: obj.sy, largeur: obj.sx }, position: { x: obj.mesh.position.x, y: obj.mesh.position.y, z: obj.mesh.position.z } })) }; const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `edifice_${Date.now()}.json`; a.click(); URL.revokeObjectURL(a.href); });
+
+// ============================================================
+// PROPERTY LISTENERS
+// ============================================================
+document.getElementById('sl-height').addEventListener('input', e => { if (!selectedObj) return; selectedObj.sy = parseFloat(e.target.value); document.getElementById('val-height').textContent = selectedObj.sy.toFixed(2); rebuildGeometry(selectedObj); });
+document.getElementById('sl-width').addEventListener('input', e => { if (!selectedObj) return; selectedObj.sx = parseFloat(e.target.value); document.getElementById('val-width').textContent = selectedObj.sx.toFixed(2); rebuildGeometry(selectedObj); });
+document.getElementById('sl-depth').addEventListener('input', e => { if (!selectedObj) return; selectedObj.sz = parseFloat(e.target.value); document.getElementById('val-depth').textContent = selectedObj.sz.toFixed(2); rebuildGeometry(selectedObj); });
+document.getElementById('prop-color').addEventListener('input', e => { if (!selectedObj) return; selectedObj.color = e.target.value; applyMaterial(selectedObj, 'selected'); });
+document.getElementById('prop-name').addEventListener('input', e => { if (!selectedObj) return; selectedObj.name = e.target.value; updateObjectList(); });
+document.getElementById('prop-source').addEventListener('input', e => { if (!selectedObj) return; selectedObj.source = e.target.value; });
+['pos-x', 'pos-y', 'pos-z'].forEach(id => { document.getElementById(id).addEventListener('change', () => { if (!selectedObj) return; selectedObj.mesh.position.set(parseFloat(document.getElementById('pos-x').value), parseFloat(document.getElementById('pos-y').value), parseFloat(document.getElementById('pos-z').value)); }); });
+
+// ============================================================
+// MODULE CARDS (ajout en mode éditeur)
+// ============================================================
+document.querySelectorAll('.module-card').forEach(card => {
+  card.addEventListener('click', () => {
+    if (editorModeActive) {
+      createObject(card.dataset.type);
+    }
+  });
+});
+
+// ============================================================
+// HELPER FUNCTIONS
+// ============================================================
+function escapeHtml(str) { if (!str) return ''; return str.replace(/[&<>]/g, function(m) { if (m === '&') return '&amp;'; if (m === '<') return '&lt;'; if (m === '>') return '&gt;'; return m; }); }
+
+// ============================================================
+// RESIZE & ANIMATION
+// ============================================================
+function onResize() { const w = container.clientWidth; const h = container.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+window.addEventListener('resize', onResize);
+onResize();
+
+function animate() { requestAnimationFrame(animate); renderer.render(scene, camera); }
+animate();
+
+// ============================================================
+// INITIALISATION
+// ============================================================
+loadEdifices();
+</script>
+</body>
+</html>
